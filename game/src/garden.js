@@ -1,0 +1,73 @@
+// Garden beds and plots: moisture, fertility, family rotation, plant/water/harvest.
+import { BED_COLS, BED_ROWS, cropById } from './config.js';
+
+export function createEmptyPlot(index) {
+  return {
+    index,
+    cropId: null,
+    growth: 0, // watered growth points; stage derives from this
+    moisture: 1, // 0 dry .. 3 soaked; carries between days
+    fertility: 1, // 0 tired .. 2 rich
+    lastFamily: null,
+    dryDays: 0,
+    wilted: false,
+    dead: false,
+    aphids: false,
+    plantedDay: 0,
+  };
+}
+
+export function createGarden() {
+  const plots = [];
+  for (let i = 0; i < BED_COLS * BED_ROWS; i += 1) plots.push(createEmptyPlot(i));
+  return { plots, compostScraps: 0 };
+}
+
+export function plantCrop(plot, cropId, day) {
+  const crop = cropById(cropId);
+  if (plot.lastFamily === crop.family) plot.fertility = Math.max(0, plot.fertility - 1);
+  else if (plot.lastFamily) plot.fertility = Math.min(2, plot.fertility + 1);
+  plot.cropId = cropId;
+  plot.growth = 0;
+  plot.dryDays = 0;
+  plot.wilted = false;
+  plot.dead = false;
+  plot.aphids = false;
+  plot.plantedDay = day;
+  plot.lastFamily = crop.family;
+}
+
+export function waterPlot(plot) {
+  plot.moisture = Math.min(3, plot.moisture + 2);
+  plot.wilted = false;
+}
+
+export function harvestPlot(plot) {
+  const cropId = plot.cropId;
+  plot.cropId = null;
+  plot.growth = 0;
+  plot.dryDays = 0;
+  plot.wilted = false;
+  plot.dead = false;
+  plot.aphids = false;
+  return cropId;
+}
+
+export function clearDeadPlot(plot) {
+  plot.cropId = null;
+  plot.growth = 0;
+  plot.dead = false;
+  plot.wilted = false;
+  plot.dryDays = 0;
+  plot.aphids = false;
+}
+
+export function applyCompost(plot) {
+  plot.fertility = Math.min(2, plot.fertility + 1);
+}
+
+export function soilKind(plot) {
+  if (plot.fertility >= 2 && plot.moisture > 0) return 'rich';
+  if (plot.moisture > 0) return 'moist';
+  return 'dry';
+}
