@@ -103,3 +103,15 @@ export function playFestivalSound() {
     setTimeout(() => playTone(freq, 0.3, 'triangle', 0.15), i * 130);
   });
 }
+// Market day: a hand bell and the bustle of the village stall.
+export function playMarketBellSound() {
+  playTone(1568, 0.35, 'triangle', 0.14);
+  setTimeout(() => playTone(2093, 0.4, 'triangle', 0.1), 110);
+  setTimeout(() => playTone(1568, 0.3, 'triangle', 0.09), 230);
+}
+// Glasshouse: a bright glass chime as the panes go up.
+export function playGlassChimeSound() {
+  playTone(2637, 0.3, 'sine', 0.1);
+  setTimeout(() => playTone(3136, 0.35, 'sine', 0.08), 80);
+  setTimeout(() => playTone(3520, 0.4, 'sine', 0.06), 170);
+}

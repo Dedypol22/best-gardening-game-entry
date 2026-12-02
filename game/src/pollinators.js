@@ -3,7 +3,8 @@
 import { cropById } from './config.js';
 import { growthStage } from './crops.js';
 
-export const HIVE_POSITION = { x: 852, y: 292 };
+// The hive hangs on the west fence, clear of the glasshouse.
+export const HIVE_POSITION = { x: 56, y: 320 };
 
 function isFlowering(plot) {
   if (!plot.cropId || plot.dead) return false;

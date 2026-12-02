@@ -1,6 +1,7 @@
 // Companion planting: neighbouring crops that help each other grow.
-// Pairs sit side by side in the 3x6 beds (right or below neighbour).
-import { BED_COLS, BED_ROWS, cropById, plotRect } from './config.js';
+// Pairs sit side by side in the 3x6 beds and the 2x3 glasshouse beds
+// (right or below neighbour in each grid).
+import { BED_COLS, BED_ROWS, GLASS_COLS, GLASS_FIRST_INDEX, GLASS_ROWS, cropById, plotRect } from './config.js';
 
 export const COMPANION_RULES = [
   { a: 'peas', b: 'carrot', kind: 'growth', label: 'Peas feed Carrots' },
@@ -16,9 +17,17 @@ function ruleFor(cropA, cropB) {
 }
 
 function neighbourIndexes(index) {
+  const result = [];
+  if (index >= GLASS_FIRST_INDEX) {
+    const local = index - GLASS_FIRST_INDEX;
+    const col = local % GLASS_COLS;
+    const row = Math.floor(local / GLASS_COLS);
+    if (col < GLASS_COLS - 1) result.push(index + 1);
+    if (row < GLASS_ROWS - 1) result.push(index + GLASS_COLS);
+    return result;
+  }
   const col = index % BED_COLS;
   const row = Math.floor(index / BED_COLS);
-  const result = [];
   if (col < BED_COLS - 1) result.push(index + 1);
   if (row < BED_ROWS - 1) result.push(index + BED_COLS);
   return result;

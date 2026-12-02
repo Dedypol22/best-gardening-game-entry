@@ -24,13 +24,22 @@ export function seasonGrowthRate(crop, seasonId) {
   return 1;
 }
 
+// Under glass the cold cannot bite: winter slowness is waived and
+// growth runs 20% faster than the outdoor beds.
+export function glassGrowthRate(crop, seasonId, plot) {
+  const base = seasonGrowthRate(crop, seasonId);
+  if (!plot?.glasshouse) return base;
+  return Math.max(base, 1) * 1.2;
+}
+
 // Advances one plot by one night. Returns 'grew' | 'wilted' | 'died' | 'paused' | 'empty'.
 // companionBonus carries the growth help from neighbouring companion crops.
 export function advancePlotOvernight(plot, seasonId, weather, companionBonus = null) {
   if (!plot.cropId) return 'empty';
   if (plot.dead) return 'paused';
   const crop = cropById(plot.cropId);
-  const frostKills = weather === 'frost' && plot.moisture === 0 && crop.id !== 'radish' && crop.id !== 'peas';
+  // Glasshouse crops are frost-proof: the cold never reaches them.
+  const frostKills = !plot.glasshouse && weather === 'frost' && plot.moisture === 0 && crop.id !== 'radish' && crop.id !== 'peas';
   if (frostKills) {
     plot.dead = true;
     plot.wilted = true;
@@ -38,7 +47,7 @@ export function advancePlotOvernight(plot, seasonId, weather, companionBonus = n
   }
   if (plot.moisture > 0) {
     if (plot.aphids) return 'paused';
-    let gain = seasonGrowthRate(crop, seasonId);
+    let gain = glassGrowthRate(crop, seasonId, plot);
     if (companionBonus) gain += companionBonus.growth;
     if (plot.fertility >= 2) gain += 0.5;
     if (plot.fertility === 0) gain *= 0.7;
@@ -58,12 +67,13 @@ export function advancePlotOvernight(plot, seasonId, weather, companionBonus = n
 }
 
 // Pumpkin shade keeps a companion's soil moist one step longer.
+// Glasshouse soil is heat-proof: a heat wave dries it no faster.
 export function drySoilOvernight(plot, weather, shaded = false) {
   if (weather === 'rain') {
     plot.moisture = 3;
     return;
   }
-  let loss = weather === 'heat' ? 2 : 1;
+  let loss = weather === 'heat' && !plot.glasshouse ? 2 : 1;
   if (shaded) loss = Math.max(0, loss - 1);
   plot.moisture = Math.max(0, plot.moisture - loss);
 }

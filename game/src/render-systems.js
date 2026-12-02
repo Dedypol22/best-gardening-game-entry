@@ -1,6 +1,7 @@
-// V2 systems on screen: forecast strip, festival panel, companion
-// panel, beehive and bees, ladybug, rain barrel, quality stars and
-// harvest items flying to the basket.
+// Systems on screen: forecast strip, festival panel, companion
+// panel, beehive and bees with dotted trails, ladybug, rain barrel,
+// quality stars, flying harvests — plus the v3 glasshouse, market
+// day, seed vault and soil journal layers.
 import { CROPS, plotRect } from './config.js';
 import { isReadyToHarvest } from './crops.js';
 import { activeCompanionLabels, drawCompanionLinks } from './companions.js';
@@ -8,6 +9,10 @@ import { forecastForDay, forecastAdvice, rainBarrelLevel, RAIN_BARREL_CAPACITY }
 import { beeVisits, ladybugHunts, HIVE_POSITION } from './pollinators.js';
 import { previewQuality, starsText, bestStarsInBasket } from './quality.js';
 import { festivalScore, festivalTier, festivalDaysLeft, festivalProjectionText } from './festival.js';
+import { drawGlasshouse, drawFrostOnPlot } from './glasshouse.js';
+import { drawMarketStall as drawMarketDayScene, drawMarketPriceBoard, isMarketDay, isMarketTomorrow } from './marketday.js';
+import { drawSeedVault, drawHeritageShimmer } from './seeds.js';
+import { drawSoilMeters, drawSoilJournal } from './soil.js';
 
 const INK = '#2b1d12';
 
@@ -72,8 +77,8 @@ export function drawCompanionPanel(ctx, state) {
 }
 
 export function drawRainBarrel(ctx, state) {
-  const x = 906;
-  const y = 172;
+  const x = 652;
+  const y = 138;
   const level = rainBarrelLevel(state);
   ctx.fillStyle = '#8a5a33';
   roundRect(ctx, x - 17, y, 34, 42, 5);
@@ -110,7 +115,7 @@ export function drawBeehive(ctx, state) {
   ctx.arc(x, y + 8, 6, 0, Math.PI * 2);
   ctx.fill();
   text(ctx, '🐝 HIVE', x, y + 34, 11, INK, 'center');
-  // Bees loop from the hive to each flowering crop.
+  // Bees loop from the hive to each flowering crop, trailing dots.
   const visits = beeVisits(state);
   visits.slice(0, 5).forEach((plotIndex, i) => {
     const rect = plotRect(plotIndex);
@@ -120,6 +125,17 @@ export function drawBeehive(ctx, state) {
     const go = phase < 0.5 ? phase * 2 : (1 - phase) * 2;
     const bx = x + (tx - x) * go + Math.sin(state.time * 9 + i * 2) * 7;
     const by = y + (ty - y) * go - Math.sin(go * Math.PI) * 26 + Math.cos(state.time * 11 + i) * 4;
+    // Dotted flight trail from hive to flower.
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,180,0,0.8)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([2, 7]);
+    ctx.lineDashOffset = -state.time * 30;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo((x + tx) / 2, Math.min(y, ty) - 34, tx, ty);
+    ctx.stroke();
+    ctx.restore();
     ctx.fillStyle = '#ffd94d';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2;
@@ -215,6 +231,19 @@ export function drawFlyingHarvests(ctx, state) {
   }
 }
 
+// Market-day ribbon under the forecast: today, tomorrow, or countdown.
+export function drawMarketRibbon(ctx, state) {
+  const today = isMarketDay(state.day);
+  const tomorrow = isMarketTomorrow(state.day);
+  if (!today && !tomorrow) return;
+  panel(ctx, 252, 128, 300, 30, today ? '#ffb400' : '#ffe9a8');
+  text(
+    ctx,
+    today ? '🎪 MARKET DAY — ×1.8!' : '🎪 MARKET DAY TOMORROW ×1.8!',
+    402, 143, 15, today ? '#c40000' : INK, 'center',
+  );
+}
+
 export function drawV2Systems(ctx, state) {
   drawCompanionLinks(ctx, state.garden.plots, state.time);
   drawWetAndPopEffects(ctx, state);
@@ -226,6 +255,24 @@ export function drawV2Systems(ctx, state) {
   drawForecastStrip(ctx, state);
   drawFestivalPanel(ctx, state);
   drawCompanionPanel(ctx, state);
+}
+
+// V3 layer: glasshouse frame and frost, heritage shimmer, soil
+// meters, market scene, seed vault and the rotation journal.
+// Returns the clickable rects for the build and save-seed buttons.
+export function drawV3Systems(ctx, state) {
+  for (const plot of state.garden.plots) {
+    drawFrostOnPlot(ctx, plot, state);
+    drawHeritageShimmer(ctx, plot, state.time);
+  }
+  const glasshouseButton = drawGlasshouse(ctx, state);
+  drawSoilMeters(ctx, state);
+  drawMarketDayScene(ctx, state);
+  drawMarketRibbon(ctx, state);
+  const seedVaultButton = drawSeedVault(ctx, state);
+  if (isMarketDay(state.day)) drawMarketPriceBoard(ctx, state);
+  else drawSoilJournal(ctx, state);
+  return { glasshouseButton, seedVaultButton };
 }
 
 export function festivalHudText(state) {

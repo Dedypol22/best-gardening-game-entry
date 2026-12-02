@@ -30,14 +30,30 @@ export const TOOLS = ['trowel', 'can', 'basket', 'compost'];
 export const TOOL_LABELS = { trowel: 'Trowel · Plant', can: 'Watering Can', basket: 'Harvest Basket', compost: 'Compost' };
 export const ENERGY_COST = { plant: 1, water: 1, harvest: 1, compost: 1, aphid: 1, refill: 0 };
 
-// Garden layout: three terraced beds of six plots, the hero of the screen.
+// Garden layout: three terraced beds of six plots, the hero of the screen,
+// plus the glasshouse on the east side with its own two beds of three.
 export const BED_COLS = 6;
 export const BED_ROWS = 3;
-export const PLOT_W = 104;
-export const PLOT_H = 86;
-export const PLOT_GAP = 10;
-export const BEDS_X = 120;
-export const BEDS_Y = 218;
+export const PLOT_W = 92;
+export const PLOT_H = 78;
+export const PLOT_GAP = 8;
+export const BEDS_X = 104;
+export const BEDS_Y = 216;
+
+export const GLASSHOUSE_COST = 120;
+export const GLASS_FIRST_INDEX = 18;
+export const GLASS_COLS = 2;
+export const GLASS_ROWS = 3;
+export const TOTAL_PLOTS = 24;
+export const GLASS_X = 712;
+export const GLASS_Y = 196;
+export const GLASS_W = 228;
+export const GLASS_H = 262;
+export const GLASS_PLOT_W = 100;
+export const GLASS_PLOT_H = 70;
+export const GLASS_PLOT_GAP = 8;
+export const GLASS_PLOTS_X = 722;
+export const GLASS_PLOTS_Y = 224;
 
 export function seasonIndexForDay(day) {
   return Math.min(3, Math.floor((day - 1) / DAYS_PER_SEASON));
@@ -49,6 +65,20 @@ export function cropById(id) {
   return CROPS.find((c) => c.id === id) ?? CROPS[0];
 }
 export function plotRect(index) {
+  if (index >= GLASS_FIRST_INDEX) {
+    const local = index - GLASS_FIRST_INDEX;
+    const col = local % GLASS_COLS;
+    const row = Math.floor(local / GLASS_COLS);
+    return {
+      x: GLASS_PLOTS_X + col * (GLASS_PLOT_W + GLASS_PLOT_GAP),
+      y: GLASS_PLOTS_Y + row * (GLASS_PLOT_H + GLASS_PLOT_GAP),
+      w: GLASS_PLOT_W,
+      h: GLASS_PLOT_H,
+      col,
+      row,
+      glass: true,
+    };
+  }
   const col = index % BED_COLS;
   const row = Math.floor(index / BED_COLS);
   return {
@@ -58,5 +88,11 @@ export function plotRect(index) {
     h: PLOT_H,
     col,
     row,
+    glass: false,
   };
+}
+
+export function plotCenter(index) {
+  const rect = plotRect(index);
+  return { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
 }

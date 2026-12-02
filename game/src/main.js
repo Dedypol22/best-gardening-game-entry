@@ -46,6 +46,11 @@ function exposeTestHook() {
     get inventory() {
       return { seeds: { ...state.inventory.seeds }, basket: { ...state.inventory.basket } };
     },
+    get glasshouseBuilt() { return Boolean(state.glasshouse?.built); },
+    get heritageSeeds() { return { ...(state.seeds?.heritage ?? {}) }; },
+    get soilHealth() { return (state.soil?.beds ?? []).map((b) => b.health); },
+    get pendingSeedSave() { return state.pendingSeedSave; },
+    get coinHistory() { return [...(state.coinHistory ?? [])]; },
     raw: state,
   };
 }

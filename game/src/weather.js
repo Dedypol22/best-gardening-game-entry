@@ -92,6 +92,7 @@ export function advanceWeather(state) {
 }
 
 export function forecastAdvice(state) {
+  if (state.weather === 'frost') return 'Frost today — glasshouse crops are safe!';
   if (frostWarning(state)) return 'Harvest or water before frost!';
   if (heatWarning(state)) return 'Water deeply before the heat!';
   if (rainTomorrow(state)) return 'Rain coming — save your water.';

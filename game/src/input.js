@@ -1,5 +1,6 @@
 // Keyboard and mouse input: movement keys, plot picking and on-screen buttons.
-import { CROPS, plotRect } from './config.js';
+// G builds the glasshouse, V saves three-star harvests as heritage seed.
+import { CROPS, TOTAL_PLOTS, plotRect } from './config.js';
 import { UI } from './render.js';
 import {
   startGame,
@@ -9,6 +10,8 @@ import {
   interactWithWorld,
   sellAtStall,
   buySelectedSeed,
+  buildGlasshouseAction,
+  saveSeedsAction,
   cycleTool,
   endDay,
   beginNextDay,
@@ -20,7 +23,7 @@ function pointInRect(x, y, rect) {
 }
 
 export function plotIndexAtPoint(x, y) {
-  for (let i = 0; i < 18; i += 1) {
+  for (let i = 0; i < TOTAL_PLOTS; i += 1) {
     const r = plotRect(i);
     if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i;
   }
@@ -77,6 +80,14 @@ export function attachInput(canvas, state, restartGame) {
       sellAtStall(state);
       return;
     }
+    if (pointInRect(p.x, p.y, UI.glasshouseButton)) {
+      buildGlasshouseAction(state);
+      return;
+    }
+    if (pointInRect(p.x, p.y, UI.seedVaultButton)) {
+      saveSeedsAction(state);
+      return;
+    }
     const plotIndex = plotIndexAtPoint(p.x, p.y);
     if (plotIndex >= 0) walkToPlotAndUseTool(state, plotIndex);
   });
@@ -113,6 +124,8 @@ export function attachInput(canvas, state, restartGame) {
     } else if (key === 'e') interactWithWorld(state);
     else if (key === 'n' || key === 'enter') endDay(state);
     else if (key === 'b') buySelectedSeed(state);
+    else if (key === 'g') buildGlasshouseAction(state);
+    else if (key === 'v') saveSeedsAction(state);
     else if (key === 'r') restartGame();
     else if (key === 'm') setMuted(!isMuted());
     // S sells only near the stall or with the basket tool, so WASD movement still works:

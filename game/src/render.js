@@ -1,9 +1,11 @@
 // Rendering: season palettes, beds and crops at every stage, Wren with tools,
 // well/stall/compost/shed, HUD, seed + harvest inventory, season calendar, particles.
+// V3 adds a fenced, pond-and-ducks garden environment, bigger readable
+// HUD text, the seed vault and soil journal panels, and a coin chart.
 import { CANVAS_W, CANVAS_H, CROPS, SEASONS, TOOL_LABELS, TOOLS, cropById, plotRect, seasonForDay } from './config.js';
 import { growthStage, isReadyToHarvest, sellPriceFor } from './crops.js';
 import { soilKind } from './garden.js';
-import { drawV2Systems, festivalHudText } from './render-systems.js';
+import { drawV2Systems, drawV3Systems, festivalHudText } from './render-systems.js';
 import { festivalScore, festivalTier, seasonRecapText } from './festival.js';
 
 const INK = '#2b1d12';
@@ -14,6 +16,8 @@ export const UI = {
   sellButton: null,
   startButton: null,
   restartButton: null,
+  glasshouseButton: null,
+  seedVaultButton: null,
 };
 
 function roundRect(ctx, x, y, w, h, r) {
@@ -43,35 +47,212 @@ function text(ctx, value, x, y, size, color, align = 'left', weight = 'bold') {
   ctx.fillText(value, x, y);
 }
 
+const TREE_LEAF = { spring: '#7ed957', summer: '#3e9e4f', autumn: '#e4572e', winter: '#d8ecff' };
+
+function drawTree(ctx, x, y, seasonId, scale = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.beginPath();
+  ctx.ellipse(4, 34, 26, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#6b4a2b';
+  ctx.fillRect(-5, 0, 10, 34);
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = INK;
+  ctx.strokeRect(-5, 0, 10, 34);
+  if (seasonId === 'winter') {
+    ctx.strokeStyle = '#6b4a2b';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 4);
+    ctx.lineTo(-20, -18);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(18, -22);
+    ctx.moveTo(0, -2);
+    ctx.lineTo(2, -30);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(-20, -20, 6, 0, Math.PI * 2);
+    ctx.arc(18, -24, 6, 0, Math.PI * 2);
+    ctx.arc(2, -32, 7, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = TREE_LEAF[seasonId] ?? '#3e9e4f';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = INK;
+    [[-18, -14, 20], [18, -14, 20], [0, -30, 24], [0, -8, 22]].forEach(([dx, dy, r]) => {
+      ctx.beginPath();
+      ctx.arc(dx, dy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+    if (seasonId === 'spring') {
+      ctx.fillStyle = '#ffb7d5';
+      [[-14, -24], [12, -30], [2, -12]].forEach(([dx, dy]) => {
+        ctx.beginPath();
+        ctx.arc(dx, dy, 5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+    if (seasonId === 'autumn') {
+      ctx.fillStyle = '#ffb400';
+      [[-10, -20], [14, -26], [0, -6]].forEach(([dx, dy]) => {
+        ctx.beginPath();
+        ctx.arc(dx, dy, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+  }
+  ctx.restore();
+}
+
+function drawCloud(ctx, x, y, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.beginPath();
+  ctx.arc(-24, 4, 16, 0, Math.PI * 2);
+  ctx.arc(0, -4, 21, 0, Math.PI * 2);
+  ctx.arc(26, 4, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawPondAndDucks(ctx, state) {
+  const x = 104;
+  const y = 500;
+  ctx.fillStyle = '#54c8ff';
+  ctx.beginPath();
+  ctx.ellipse(x, y, 76, 30, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 3; i += 1) {
+    ctx.beginPath();
+    ctx.ellipse(x - 30 + i * 30, y + 8, 12 + Math.sin(state.time * 2 + i) * 2, 4, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Two ducks paddle in slow circles.
+  [[-26, -4, 0], [24, 6, 2.1]].forEach(([dx, dy, phase]) => {
+    const px = x + dx + Math.sin(state.time * 0.7 + phase) * 8;
+    const py = y + dy + Math.cos(state.time * 0.9 + phase) * 3;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(px, py, 13, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(px + 11, py - 6, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffb400';
+    ctx.beginPath();
+    ctx.moveTo(px + 16, py - 6);
+    ctx.lineTo(px + 24, py - 4);
+    ctx.lineTo(px + 16, py - 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  });
+  text(ctx, '🦆 pond', x, y + 40, 11, INK, 'center');
+}
+
+function drawFence(ctx) {
+  // Wooden fence along the top and sides of the garden plot.
+  ctx.fillStyle = '#a9713f';
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  for (let x = 86; x <= 936; x += 42) {
+    ctx.fillRect(x, 178, 8, 22);
+    ctx.strokeRect(x, 178, 8, 22);
+  }
+  ctx.fillRect(82, 184, 862, 6);
+  ctx.strokeRect(82, 184, 862, 6);
+  for (let y = 206; y <= 540; y += 42) {
+    ctx.fillRect(82, y, 8, 22);
+    ctx.strokeRect(82, y, 8, 22);
+  }
+}
+
+function drawStonePath(ctx) {
+  ctx.fillStyle = '#d9b77c';
+  ctx.fillRect(196, 500, 560, 38);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = INK;
+  ctx.strokeRect(196, 500, 560, 38);
+  ctx.fillStyle = '#c9c2b4';
+  for (let i = 0; i < 9; i += 1) {
+    ctx.beginPath();
+    ctx.ellipse(226 + i * 62, 519 + (i % 2 === 0 ? -6 : 6), 20, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+  }
+}
+
 export function drawGardenBackground(ctx, state) {
   const season = seasonForDay(state.day);
   const grad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
-  grad.addColorStop(0, season.sky);
-  grad.addColorStop(0.35, season.ground);
-  grad.addColorStop(1, season.ground);
+  if (state.night) {
+    grad.addColorStop(0, '#22335e');
+    grad.addColorStop(0.35, '#35543a');
+    grad.addColorStop(1, '#2c4a30');
+  } else {
+    grad.addColorStop(0, season.sky);
+    grad.addColorStop(0.35, season.ground);
+    grad.addColorStop(1, season.ground);
+  }
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  // Distant hills and sun or snow caps by season.
+  // Drifting clouds with soft shadows on the grass.
+  const cloudXs = [180, 520, 860];
+  cloudXs.forEach((baseX, i) => {
+    const cx = ((baseX + state.time * (6 + i * 2)) % 1400) - 60;
+    ctx.fillStyle = 'rgba(0,0,0,0.10)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 24, 150 + i * 8, 44, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    drawCloud(ctx, cx, 84 + i * 12, 0.9 + i * 0.12);
+  });
+  // Distant hills and sun, moon or snow caps by season.
   ctx.fillStyle = 'rgba(255,255,255,0.35)';
   ctx.beginPath();
   ctx.arc(150, 150, 130, Math.PI, 0);
   ctx.arc(430, 160, 170, Math.PI, 0);
   ctx.arc(760, 150, 150, Math.PI, 0);
   ctx.fill();
-  ctx.fillStyle = season.id === 'winter' ? '#ffffff' : '#ffd94d';
+  ctx.fillStyle = state.night ? '#f4f0d8' : season.id === 'winter' ? '#ffffff' : '#ffd94d';
   ctx.beginPath();
   ctx.arc(900, 92, 30, 0, Math.PI * 2);
   ctx.fill();
   ctx.lineWidth = 3;
   ctx.strokeStyle = INK;
   ctx.stroke();
-  // Path to the beds.
-  ctx.fillStyle = '#d9b77c';
-  ctx.fillRect(90, 505, 730, 34);
-  ctx.strokeRect(90, 505, 730, 34);
+  if (state.night) {
+    ctx.fillStyle = '#22335e';
+    ctx.beginPath();
+    ctx.arc(912, 84, 24, 0, Math.PI * 2);
+    ctx.fill();
+    text(ctx, '🌙 FROST NIGHT', 640, 66, 15, '#ffffff', 'center');
+  }
+  drawTree(ctx, 44, 196, season.id, 0.95);
+  drawTree(ctx, 928, 176, season.id, 0.8);
+  drawFence(ctx);
+  drawStonePath(ctx);
+  drawPondAndDucks(ctx, state);
   if (state.weather === 'rain') drawRainStreaks(ctx, state.time);
   if (state.weather === 'frost') {
-    ctx.fillStyle = 'rgba(220,240,255,0.35)';
+    ctx.fillStyle = 'rgba(220,240,255,0.30)';
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   }
 }
@@ -90,8 +271,8 @@ function drawRainStreaks(ctx, time) {
 }
 
 export function drawWell(ctx) {
-  const x = 848;
-  const y = 128;
+  const x = 600;
+  const y = 140;
   ctx.fillStyle = '#9aa3ad';
   roundRect(ctx, x - 34, y, 68, 44, 8);
   ctx.fill();
@@ -113,12 +294,12 @@ export function drawWell(ctx) {
   ctx.moveTo(x - 38, y - 34);
   ctx.lineTo(x + 38, y - 34);
   ctx.stroke();
-  text(ctx, 'WELL · E refill', x, y + 58, 13, INK, 'center');
+  text(ctx, 'WELL · E', x, y + 58, 13, INK, 'center');
 }
 
 export function drawCompostHeap(ctx, scraps) {
-  const x = 58;
-  const y = 528;
+  const x = 252;
+  const y = 494;
   ctx.fillStyle = '#6d4c2f';
   ctx.beginPath();
   ctx.arc(x, y, 34, Math.PI, 0);
@@ -411,15 +592,26 @@ function drawReadyFruit(ctx, crop, time) {
 }
 
 export function drawBeds(ctx, state) {
-  // Bed frames.
+  // Bed frames with a flower border along the front edge.
   for (let row = 0; row < 3; row += 1) {
     const first = plotRect(row * 6);
-    roundRect(ctx, first.x - 14, first.y - 14, 6 * 114 + 18, 114, 14);
+    const last = plotRect(row * 6 + 5);
+    roundRect(ctx, first.x - 14, first.y - 14, last.x + last.w - first.x + 28, first.h + 28, 14);
     ctx.fillStyle = '#8a5a33';
     ctx.fill();
     ctx.lineWidth = 3;
     ctx.strokeStyle = INK;
     ctx.stroke();
+    const flowerColors = ['#ff5d8f', '#ffd94d', '#ffffff', '#ff8c1a'];
+    for (let i = 0; i < 12; i += 1) {
+      ctx.fillStyle = flowerColors[i % flowerColors.length];
+      ctx.beginPath();
+      ctx.arc(first.x + 14 + i * 50, first.y + first.h + 8, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineWidth = 1.2;
+      ctx.strokeStyle = INK;
+      ctx.stroke();
+    }
   }
   for (const plot of state.garden.plots) {
     const rect = plotRect(plot.index);
@@ -501,7 +693,7 @@ export function drawGardener(ctx, state) {
   const y = g.y - bob;
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(1.3, 1.3);
+  ctx.scale(1.6, 1.6);
   ctx.translate(-x, -y);
   // Shadow.
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
@@ -577,36 +769,38 @@ export function drawGardener(ctx, state) {
 
 export function drawSeasonCalendar(ctx, state) {
   const x = 952;
-  const y = 64;
+  const y = 60;
   const w = 312;
-  const h = 238;
+  const h = 188;
   panel(ctx, x, y, w, h, '#fff7e0');
   const season = seasonForDay(state.day);
-  text(ctx, 'SEASON CALENDAR', x + w / 2, y + 22, 19, INK, 'center');
-  text(ctx, season.icon + ' ' + season.name + ' · DAY ' + state.day + '/28', x + w / 2, y + 48, 17, '#7a4a26', 'center');
+  text(ctx, 'SEASON CALENDAR', x + w / 2, y + 20, 19, INK, 'center');
+  text(ctx, season.icon + ' ' + season.name + ' · DAY ' + state.day + '/28', x + w / 2, y + 44, 17, '#7a4a26', 'center');
   const cellW = 38;
-  const cellH = 28;
+  const cellH = 22;
   for (let s = 0; s < 4; s += 1) {
-    const sy = y + 62 + s * 34;
+    const sy = y + 50 + s * 26;
     const seasonDef = SEASONS[s];
-    text(ctx, seasonDef.icon, x + 22, sy + cellH / 2, 16, INK, 'center');
+    text(ctx, seasonDef.icon, x + 22, sy + cellH / 2, 15, INK, 'center');
     for (let d = 0; d < 7; d += 1) {
       const dayNum = s * 7 + d + 1;
       const cx = x + 44 + d * cellW;
       const isToday = dayNum === state.day;
       const isPast = dayNum < state.day;
+      const isMarket = dayNum % 7 === 0;
       roundRect(ctx, cx, sy, cellW - 4, cellH, 6);
-      ctx.fillStyle = isToday ? '#ffd94d' : isPast ? '#d9d2c0' : '#ffffff';
+      ctx.fillStyle = isToday ? '#ffd94d' : isPast ? '#d9d2c0' : isMarket ? '#ffe9a8' : '#ffffff';
       ctx.fill();
       ctx.lineWidth = isToday ? 4 : 2;
-      ctx.strokeStyle = isToday ? '#e4572e' : INK;
+      ctx.strokeStyle = isToday ? '#e4572e' : isMarket ? '#ffb400' : INK;
       ctx.stroke();
-      text(ctx, String(dayNum), cx + (cellW - 4) / 2, sy + cellH / 2, 14, INK, 'center');
+      text(ctx, String(dayNum), cx + (cellW - 4) / 2, sy + cellH / 2, 13, INK, 'center');
+      if (isMarket) text(ctx, '🎪', cx + (cellW - 4) / 2, sy + 5, 8, INK, 'center');
     }
   }
   const left = 7 - ((state.day - 1) % 7) - 1;
-  text(ctx, 'Today: ' + weatherLabel(state.weather) + ' · Tomorrow: ' + weatherLabel(state.tomorrowWeather), x + w / 2, y + h - 30, 13, INK, 'center');
-  text(ctx, left + ' days left this season', x + w / 2, y + h - 12, 13, '#7a4a26', 'center');
+  text(ctx, left + ' days left this season · 🎪 = Market Day', x + w / 2, y + h - 26, 12, '#7a4a26', 'center');
+  text(ctx, 'Today: ' + weatherLabel(state.weather) + ' · Tomorrow: ' + weatherLabel(state.tomorrowWeather), x + w / 2, y + h - 10, 13, INK, 'center');
 }
 
 export function weatherLabel(weather) {
@@ -618,41 +812,35 @@ export function weatherLabel(weather) {
 
 export function drawOrderBoard(ctx, state) {
   const x = 952;
-  const y = 314;
+  const y = 256;
   const w = 312;
-  const h = 118;
+  const h = 106;
   panel(ctx, x, y, w, h, '#fff7e0');
-  text(ctx, 'ORDER BOARD', x + w / 2, y + 20, 17, INK, 'center');
-  state.market.orders.forEach((order, i) => {
+  text(ctx, 'ORDER BOARD · PRICES', x + w / 2, y + 18, 16, INK, 'center');
+  const sortedOrders = [...state.market.orders].sort((a, b) => (b.market ? 1 : 0) - (a.market ? 1 : 0));
+  sortedOrders.slice(0, 3).forEach((order, i) => {
     const crop = cropById(order.cropId);
-    text(ctx, '• ' + order.qty + '× ' + crop.name + '  +' + order.bonus + 'c  (' + order.daysLeft + 'd)', x + 16, y + 48 + i * 28, 15, INK, 'left');
+    const tag = order.market ? '🎪 ' : '• ';
+    text(ctx, tag + order.qty + '× ' + crop.name + '  +' + order.bonus + 'c  (' + order.daysLeft + 'd)', x + 14, y + 38 + i * 17, 13, order.market ? '#c40000' : INK, 'left');
   });
-  text(ctx, 'Sell at stall: S · Buy seed: B', x + w / 2, y + h - 14, 12, '#7a4a26', 'center');
+  const seasonId = seasonForDay(state.day).id;
+  const priceOf = (crop) => crop.name.slice(0, 4) + ' ' + sellPriceFor(crop, seasonId) + 'c';
+  text(ctx, CROPS.slice(0, 3).map(priceOf).join(' · '), x + w / 2, y + h - 24, 11, '#7a4a26', 'center');
+  text(ctx, CROPS.slice(3).map(priceOf).join(' · '), x + w / 2, y + h - 10, 11, '#7a4a26', 'center');
 }
 
 export function drawMarketPrices(ctx, state) {
-  const x = 952;
-  const y = 442;
-  const w = 312;
-  const h = 112;
-  panel(ctx, x, y, w, h, '#fff7e0');
-  text(ctx, 'MARKET PRICES', x + w / 2, y + 18, 15, INK, 'center');
-  const seasonId = seasonForDay(state.day).id;
-  CROPS.forEach((crop, i) => {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
-    const price = sellPriceFor(crop, seasonId);
-    const bonus = crop.bonusSeason === seasonId ? ' ★' : '';
-    text(ctx, crop.name + ' ' + price + 'c' + bonus, x + 18 + col * 150, y + 42 + row * 22, 13, INK, 'left');
-  });
+  // Prices now live on the order board; the space below belongs to
+  // the seed vault and soil journal, and market days get their own
+  // premium price board from the market-day system.
 }
 
 export function drawTopHud(ctx, state) {
   panel(ctx, 12, 10, 928, 48, '#fff7e0');
   const season = seasonForDay(state.day);
-  text(ctx, '🌿 VERDANT ROWS', 26, 34, 20, INK, 'left');
-  text(ctx, season.name + ' · DAY ' + state.day + '/28 · ' + weatherLabel(state.weather), 330, 34, 16, '#7a4a26', 'left');
-  text(ctx, '🪙 ' + state.market.coins + 'c · 🏆 ' + festivalScore(state), 640, 34, 16, INK, 'left');
+  text(ctx, '🌿 VERDANT ROWS', 26, 34, 22, INK, 'left');
+  text(ctx, season.name + ' · DAY ' + state.day + '/28 · ' + weatherLabel(state.weather), 320, 34, 18, '#7a4a26', 'left');
+  text(ctx, '🪙 ' + state.market.coins + 'c · 🏆 ' + festivalScore(state), 628, 34, 18, INK, 'left');
   // Energy pips.
   text(ctx, '⚡', 790, 34, 16, INK, 'left');
   for (let i = 0; i < 10; i += 1) {
@@ -690,7 +878,8 @@ export function drawInventoryBar(ctx, state) {
     ctx.strokeStyle = INK;
     ctx.stroke();
     text(ctx, crop.name, bx + 39, by + 40, 11, INK, 'center');
-    text(ctx, '×' + (state.inventory.seeds[crop.id] ?? 0) + ' · ' + crop.seedCost + 'c', bx + 39, by + 54, 11, '#7a4a26', 'center');
+    const heritageCount = state.seeds?.heritage?.[crop.id] ?? 0;
+    text(ctx, '×' + (state.inventory.seeds[crop.id] ?? 0) + ' · ' + crop.seedCost + 'c' + (heritageCount > 0 ? ' ✦' + heritageCount : ''), bx + 39, by + 54, 11, heritageCount > 0 ? '#b8860b' : '#7a4a26', 'center');
     UI.seedButtons.push({ cropId: crop.id, x: bx, y: by, w: 78, h: 62 });
   });
   CROPS.forEach((crop, i) => {
@@ -763,20 +952,48 @@ export function drawParticles(ctx, state) {
   ctx.globalAlpha = 1;
 }
 
+// Mini coin chart: one bar per finished day, market days in gold.
+function drawCoinChart(ctx, history, x, y, w, h) {
+  text(ctx, '🪙 COINS BY DAY', x + w / 2, y - 12, 12, INK, 'center');
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y + h);
+  ctx.lineTo(x + w, y + h);
+  ctx.stroke();
+  if (!history || history.length === 0) {
+    text(ctx, 'no sales yet', x + w / 2, y + h / 2, 12, '#7a4a26', 'center');
+    return;
+  }
+  const max = Math.max(60, ...history);
+  const barW = Math.min(18, (w - 8) / history.length - 3);
+  history.forEach((coins, i) => {
+    const barH = Math.max(3, (coins / max) * h);
+    const bx = x + 4 + i * (barW + 3);
+    ctx.fillStyle = (i + 1) % 7 === 0 ? '#ffb400' : '#3e9e4f';
+    ctx.fillRect(bx, y + h - barH, barW, barH);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(bx, y + h - barH, barW, barH);
+  });
+  text(ctx, String(history[history.length - 1]) + 'c', x + w, y - 12, 12, INK, 'right');
+}
+
 export function drawDaySummaryCard(ctx, state) {
   if (!state.daySummary) return;
   const s = state.daySummary;
   ctx.fillStyle = 'rgba(43,29,18,0.55)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  panel(ctx, 390, 170, 500, 330, '#fff7e0');
-  text(ctx, '🌙 DAY ' + s.day + ' COMPLETE', 640, 210, 24, INK, 'center');
-  text(ctx, 'Grew: ' + s.grew + ' crops', 640, 256, 18, '#2e8b3a', 'center');
-  text(ctx, 'Wilted: ' + s.wilted + ' · Died: ' + s.died, 640, 288, 18, '#b3541e', 'center');
-  text(ctx, 'Earned: ' + s.earned + 'c · Coins: ' + s.coins + 'c', 640, 320, 18, INK, 'center');
-  text(ctx, '🏆 Festival score so far: ' + (s.festival ?? 0), 640, 352, 18, '#7a4a26', 'center');
-  text(ctx, 'Tomorrow: ' + weatherLabel(s.tomorrow), 640, 384, 18, '#7a4a26', 'center');
-  if (s.note) text(ctx, s.note, 640, 412, 14, '#2e5b2e', 'center');
-  text(ctx, 'Click or press Enter for the new day', 640, 462, 15, INK, 'center');
+  panel(ctx, 350, 150, 500, 380, '#fff7e0');
+  text(ctx, '🌙 DAY ' + s.day + ' COMPLETE', 600, 188, 25, INK, 'center');
+  text(ctx, 'Grew: ' + s.grew + ' crops', 600, 226, 19, '#2e8b3a', 'center');
+  text(ctx, 'Wilted: ' + s.wilted + ' · Died: ' + s.died, 600, 256, 19, '#b3541e', 'center');
+  text(ctx, 'Earned: ' + s.earned + 'c · Coins: ' + s.coins + 'c', 600, 286, 19, INK, 'center');
+  text(ctx, '🏆 Festival score so far: ' + (s.festival ?? 0), 600, 316, 19, '#7a4a26', 'center');
+  text(ctx, 'Tomorrow: ' + weatherLabel(s.tomorrow) + (s.marketTomorrow ? ' · 🎪 MARKET DAY!' : ''), 600, 346, 19, s.marketTomorrow ? '#c40000' : '#7a4a26', 'center');
+  drawCoinChart(ctx, s.coinHistory ?? state.coinHistory, 430, 386, 340, 52);
+  if (s.note) text(ctx, s.note, 600, 462, 14, '#2e5b2e', 'center');
+  text(ctx, 'Click or press Enter for the new day', 600, 494, 15, INK, 'center');
 }
 
 export function drawTitleScreen(ctx, state) {
@@ -788,14 +1005,15 @@ export function drawTitleScreen(ctx, state) {
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   panel(ctx, 290, 110, 700, 470, '#fff7e0');
   text(ctx, '🌿 VERDANT ROWS 🌿', 640, 160, 36, INK, 'center');
-  text(ctx, 'Bees, Weather & the Harvest Festival', 640, 196, 20, '#7a4a26', 'center');
+  text(ctx, 'The Glasshouse & the Village Market', 640, 196, 20, '#7a4a26', 'center');
   text(ctx, 'Score 700 at the day-28 Harvest Festival to become Master Gardener!', 640, 232, 16, INK, 'center');
   const lines = [
     'WASD / arrows — move Wren · Click plot — use tool',
     'Q/Tab — tool · 1–6 — seed · Space — use tool ahead',
     'E — well / rain barrel / aphids / stall · S — sell · B — buy',
+    'G — build glasshouse (120c) · V — save ★★★ heritage seed',
     'N/Enter — end day · P — pause · M — mute · R — restart',
-    'Companions, bees and ★★★ harvests raise your festival score!',
+    'Market Day every 7th day pays ×1.8 — rotate crops, feed the soil!',
   ];
   lines.forEach((line, i) => text(ctx, line, 640, 276 + i * 28, 15, INK, 'center'));
   roundRect(ctx, 520, 446, 240, 56, 12);
@@ -840,9 +1058,9 @@ export function drawPauseOverlay(ctx) {
 
 export function drawBanner(ctx, state) {
   if (!state.banner) return;
-  // The banner rides the garden path so the forecast strip stays visible.
-  panel(ctx, 240, 500, 700, 38, '#ffd94d');
-  text(ctx, state.banner, 590, 519, 16, INK, 'center');
+  // The banner rides the stone path, clear of the market corner.
+  panel(ctx, 302, 502, 418, 36, '#ffd94d');
+  text(ctx, state.banner, 511, 520, 14, INK, 'center');
 }
 
 export function renderGame(ctx, state) {
@@ -858,6 +1076,19 @@ export function renderGame(ctx, state) {
   drawMarketStall(ctx);
   drawGardener(ctx, state);
   drawV2Systems(ctx, state);
+  const v3Buttons = drawV3Systems(ctx, state);
+  UI.glasshouseButton = v3Buttons.glasshouseButton;
+  UI.seedVaultButton = v3Buttons.seedVaultButton;
+  if (state.night) {
+    // A cool night veil; the glasshouse glow was drawn beneath it
+    // in warm tones, so redraw its light above the veil.
+    ctx.fillStyle = 'rgba(24,36,84,0.20)';
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.fillStyle = 'rgba(255,196,64,0.16)';
+    ctx.beginPath();
+    ctx.ellipse(826, 327, 150, 140, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   drawParticles(ctx, state);
   drawTopHud(ctx, state);
   drawSeasonCalendar(ctx, state);

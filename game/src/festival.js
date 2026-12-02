@@ -1,6 +1,8 @@
 // The Harvest Festival on day 28: the year's real goal. Coins count,
 // but so do finished orders, three-star variety and seasonal harvests.
+// A built glasshouse and saved heritage varieties earn festival points.
 import { YEAR_DAYS, seasonForDay } from './config.js';
+import { heritageVarietyCount } from './seeds.js';
 
 export const FESTIVAL_TIERS = [
   { name: 'MASTER GARDENER', min: 700, trophy: '🏆' },
@@ -41,7 +43,9 @@ export function seasonBonuses(state) {
 
 export function festivalScore(state) {
   const varietyBonus = state.festival.tripleStarCrops.length * 30;
-  return state.market.coins + state.market.ordersDone * 25 + varietyBonus + seasonBonuses(state);
+  const heritageBonus = heritageVarietyCount(state) * 15;
+  const glasshouseBonus = state.glasshouse?.built ? 20 : 0;
+  return state.market.coins + state.market.ordersDone * 25 + varietyBonus + seasonBonuses(state) + heritageBonus + glasshouseBonus;
 }
 
 export function festivalTier(score) {
@@ -61,8 +65,8 @@ export function festivalProjectionText(state) {
   const score = festivalScore(state);
   const tier = festivalTier(score);
   const next = nextTier(score);
-  if (!next) return tier.trophy + ' ' + tier.name + ' · ' + score;
-  return tier.trophy + ' ' + tier.name + ' · ' + score + ' → ' + next.name + ' ' + next.min;
+  if (!next) return tier.trophy + ' MASTER · ' + score;
+  return tier.trophy + ' ' + score + ' → ' + next.name + ' ' + next.min;
 }
 
 export function seasonRecapText(state) {

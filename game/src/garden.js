@@ -1,9 +1,13 @@
 // Garden beds and plots: moisture, fertility, family rotation, plant/water/harvest.
-import { BED_COLS, BED_ROWS, cropById } from './config.js';
+// Plots 18-23 live under glass in the glasshouse; heritage plots grow
+// from saved three-star seed and carry a golden shimmer.
+import { GLASS_FIRST_INDEX, TOTAL_PLOTS, cropById } from './config.js';
 
 export function createEmptyPlot(index) {
   return {
     index,
+    glasshouse: index >= GLASS_FIRST_INDEX,
+    heritage: false,
     cropId: null,
     growth: 0, // watered growth points; stage derives from this
     moisture: 1, // 0 dry .. 3 soaked; carries between days
@@ -23,14 +27,15 @@ export function createEmptyPlot(index) {
 
 export function createGarden() {
   const plots = [];
-  for (let i = 0; i < BED_COLS * BED_ROWS; i += 1) plots.push(createEmptyPlot(i));
+  for (let i = 0; i < TOTAL_PLOTS; i += 1) plots.push(createEmptyPlot(i));
   return { plots, compostScraps: 0 };
 }
 
-export function plantCrop(plot, cropId, day) {
+export function plantCrop(plot, cropId, day, heritage = false) {
   const crop = cropById(cropId);
   if (plot.lastFamily === crop.family) plot.fertility = Math.max(0, plot.fertility - 1);
   else if (plot.lastFamily) plot.fertility = Math.min(2, plot.fertility + 1);
+  plot.heritage = Boolean(heritage);
   plot.cropId = cropId;
   plot.growth = 0;
   plot.dryDays = 0;
@@ -52,6 +57,7 @@ export function waterPlot(plot) {
 
 export function harvestPlot(plot) {
   const cropId = plot.cropId;
+  plot.heritage = false;
   plot.cropId = null;
   plot.growth = 0;
   plot.dryDays = 0;
