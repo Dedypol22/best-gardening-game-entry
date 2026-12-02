@@ -14,6 +14,10 @@ export function createEmptyPlot(index) {
     dead: false,
     aphids: false,
     plantedDay: 0,
+    pollinated: false, // visited by bees while flowering
+    readySinceDay: 0, // first day this crop could be harvested
+    wetTimer: 0, // freshly watered sheen
+    popTimer: 0, // growth-stage pop tween
   };
 }
 
@@ -35,11 +39,15 @@ export function plantCrop(plot, cropId, day) {
   plot.aphids = false;
   plot.plantedDay = day;
   plot.lastFamily = crop.family;
+  plot.pollinated = false;
+  plot.readySinceDay = 0;
+  plot.popTimer = 0.6;
 }
 
 export function waterPlot(plot) {
   plot.moisture = Math.min(3, plot.moisture + 2);
   plot.wilted = false;
+  plot.wetTimer = 1.2;
 }
 
 export function harvestPlot(plot) {
@@ -50,6 +58,8 @@ export function harvestPlot(plot) {
   plot.wilted = false;
   plot.dead = false;
   plot.aphids = false;
+  plot.pollinated = false;
+  plot.readySinceDay = 0;
   return cropId;
 }
 

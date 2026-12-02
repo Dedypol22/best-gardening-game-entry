@@ -25,7 +25,8 @@ export function seasonGrowthRate(crop, seasonId) {
 }
 
 // Advances one plot by one night. Returns 'grew' | 'wilted' | 'died' | 'paused' | 'empty'.
-export function advancePlotOvernight(plot, seasonId, weather) {
+// companionBonus carries the growth help from neighbouring companion crops.
+export function advancePlotOvernight(plot, seasonId, weather, companionBonus = null) {
   if (!plot.cropId) return 'empty';
   if (plot.dead) return 'paused';
   const crop = cropById(plot.cropId);
@@ -38,6 +39,7 @@ export function advancePlotOvernight(plot, seasonId, weather) {
   if (plot.moisture > 0) {
     if (plot.aphids) return 'paused';
     let gain = seasonGrowthRate(crop, seasonId);
+    if (companionBonus) gain += companionBonus.growth;
     if (plot.fertility >= 2) gain += 0.5;
     if (plot.fertility === 0) gain *= 0.7;
     plot.growth = Math.min(crop.growthDays, plot.growth + gain);
@@ -55,12 +57,14 @@ export function advancePlotOvernight(plot, seasonId, weather) {
   return 'wilted';
 }
 
-export function drySoilOvernight(plot, weather) {
+// Pumpkin shade keeps a companion's soil moist one step longer.
+export function drySoilOvernight(plot, weather, shaded = false) {
   if (weather === 'rain') {
     plot.moisture = 3;
     return;
   }
-  const loss = weather === 'heat' ? 2 : 1;
+  let loss = weather === 'heat' ? 2 : 1;
+  if (shaded) loss = Math.max(0, loss - 1);
   plot.moisture = Math.max(0, plot.moisture - loss);
 }
 

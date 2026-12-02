@@ -2,12 +2,13 @@
 [![rank](https://make.fun/badge/best-gardening-game-20261201-2200/Dedypol22/best-gardening-game-entry/rank.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-gardening-game-20261201-2200)
 [![reward](https://make.fun/badge/best-gardening-game-20261201-2200/Dedypol22/best-gardening-game-entry/reward.svg)](https://make.fun/bounty/best-gardening-game-20261201-2200?utm_source=github&utm_medium=readme&utm_campaign=best-gardening-game-20261201-2200)
 
-# Verdant Rows — A Year on Bramble Hill
+# Verdant Rows: Bees, Weather & the Harvest Festival
 
 A cozy top-down gardening game for desktop Chrome, drawn entirely in code. Tend three terraced beds
-across a 28-day year: plant, water, and harvest six crops, keep soil moist
-and fertile, chase market orders, and read the season calendar to plant
-what the season rewards. Earn 300c in one year to become Master Gardener.
+across a 28-day year: plant companion pairs that help each other grow, read the 3-day weather
+forecast and save rain in the barrel, welcome bees that lift harvest quality to ★★★, let the
+ladybug hunt aphids, and chase market orders. Everything feeds one goal — your score at the
+day-28 Harvest Festival (Bronze 250 · Silver 400 · Gold 550 · Master Gardener 700).
 
 ## How to run
 

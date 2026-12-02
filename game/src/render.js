@@ -3,6 +3,8 @@
 import { CANVAS_W, CANVAS_H, CROPS, SEASONS, TOOL_LABELS, TOOLS, cropById, plotRect, seasonForDay } from './config.js';
 import { growthStage, isReadyToHarvest, sellPriceFor } from './crops.js';
 import { soilKind } from './garden.js';
+import { drawV2Systems, festivalHudText } from './render-systems.js';
+import { festivalScore, festivalTier, seasonRecapText } from './festival.js';
 
 const INK = '#2b1d12';
 export const UI = {
@@ -650,7 +652,7 @@ export function drawTopHud(ctx, state) {
   const season = seasonForDay(state.day);
   text(ctx, '🌿 VERDANT ROWS', 26, 34, 20, INK, 'left');
   text(ctx, season.name + ' · DAY ' + state.day + '/28 · ' + weatherLabel(state.weather), 330, 34, 16, '#7a4a26', 'left');
-  text(ctx, '🪙 ' + state.market.coins + 'c / 300c', 640, 34, 17, INK, 'left');
+  text(ctx, '🪙 ' + state.market.coins + 'c · 🏆 ' + festivalScore(state), 640, 34, 16, INK, 'left');
   // Energy pips.
   text(ctx, '⚡', 790, 34, 16, INK, 'left');
   for (let i = 0; i < 10; i += 1) {
@@ -771,9 +773,10 @@ export function drawDaySummaryCard(ctx, state) {
   text(ctx, 'Grew: ' + s.grew + ' crops', 640, 256, 18, '#2e8b3a', 'center');
   text(ctx, 'Wilted: ' + s.wilted + ' · Died: ' + s.died, 640, 288, 18, '#b3541e', 'center');
   text(ctx, 'Earned: ' + s.earned + 'c · Coins: ' + s.coins + 'c', 640, 320, 18, INK, 'center');
-  text(ctx, 'Tomorrow: ' + weatherLabel(s.tomorrow), 640, 352, 18, '#7a4a26', 'center');
-  if (s.note) text(ctx, s.note, 640, 384, 15, '#c40000', 'center');
-  text(ctx, 'Click or press Enter for the new day', 640, 448, 15, INK, 'center');
+  text(ctx, '🏆 Festival score so far: ' + (s.festival ?? 0), 640, 352, 18, '#7a4a26', 'center');
+  text(ctx, 'Tomorrow: ' + weatherLabel(s.tomorrow), 640, 384, 18, '#7a4a26', 'center');
+  if (s.note) text(ctx, s.note, 640, 412, 14, '#2e5b2e', 'center');
+  text(ctx, 'Click or press Enter for the new day', 640, 462, 15, INK, 'center');
 }
 
 export function drawTitleScreen(ctx, state) {
@@ -785,14 +788,14 @@ export function drawTitleScreen(ctx, state) {
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   panel(ctx, 290, 110, 700, 470, '#fff7e0');
   text(ctx, '🌿 VERDANT ROWS 🌿', 640, 160, 36, INK, 'center');
-  text(ctx, 'A Year on Bramble Hill', 640, 196, 20, '#7a4a26', 'center');
-  text(ctx, 'Earn 300c in a 28-day year to become Master Gardener!', 640, 232, 17, INK, 'center');
+  text(ctx, 'Bees, Weather & the Harvest Festival', 640, 196, 20, '#7a4a26', 'center');
+  text(ctx, 'Score 700 at the day-28 Harvest Festival to become Master Gardener!', 640, 232, 16, INK, 'center');
   const lines = [
     'WASD / arrows — move Wren · Click plot — use tool',
     'Q/Tab — tool · 1–6 — seed · Space — use tool ahead',
-    'E — well / aphids / compost / stall · S — sell · B — buy',
+    'E — well / rain barrel / aphids / stall · S — sell · B — buy',
     'N/Enter — end day · P — pause · M — mute · R — restart',
-    'Watered crops grow overnight. Watch the season calendar!',
+    'Companions, bees and ★★★ harvests raise your festival score!',
   ];
   lines.forEach((line, i) => text(ctx, line, 640, 276 + i * 28, 15, INK, 'center'));
   roundRect(ctx, 520, 446, 240, 56, 12);
@@ -809,11 +812,14 @@ export function drawEndScreen(ctx, state) {
   ctx.fillStyle = 'rgba(43,29,18,0.6)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   panel(ctx, 340, 150, 600, 400, '#fff7e0');
-  const won = state.market.coins >= 300;
-  text(ctx, won ? '🏆 MASTER GARDENER!' : '🌱 A GOOD YEAR', 640, 210, 30, INK, 'center');
-  text(ctx, 'Final coins: ' + state.market.coins + 'c', 640, 264, 22, INK, 'center');
-  text(ctx, 'Orders completed: ' + state.market.ordersDone, 640, 302, 18, '#7a4a26', 'center');
-  text(ctx, 'Score: ' + state.score, 640, 340, 20, INK, 'center');
+  const score = festivalScore(state);
+  const tier = festivalTier(score);
+  text(ctx, '🎪 HARVEST FESTIVAL', 640, 200, 30, INK, 'center');
+  text(ctx, tier.trophy + ' ' + tier.name + '!', 640, 242, 28, '#7a4a26', 'center');
+  text(ctx, 'Festival score: ' + score, 640, 282, 22, INK, 'center');
+  text(ctx, 'Coins: ' + state.market.coins + 'c · Orders: ' + state.market.ordersDone + ' · ★★★ crops: ' + state.festival.tripleStarCrops.length, 640, 318, 16, INK, 'center');
+  text(ctx, 'Season harvests: ' + seasonRecapText(state), 640, 346, 15, '#7a4a26', 'center');
+  text(ctx, 'Bronze 250 · Silver 400 · Gold 550 · Master 700', 640, 376, 14, INK, 'center');
   roundRect(ctx, 520, 410, 240, 54, 12);
   ctx.fillStyle = '#3e9e4f';
   ctx.fill();
@@ -834,8 +840,9 @@ export function drawPauseOverlay(ctx) {
 
 export function drawBanner(ctx, state) {
   if (!state.banner) return;
-  panel(ctx, 240, 64, 700, 40, '#ffd94d');
-  text(ctx, state.banner, 590, 84, 16, INK, 'center');
+  // The banner rides the garden path so the forecast strip stays visible.
+  panel(ctx, 240, 500, 700, 38, '#ffd94d');
+  text(ctx, state.banner, 590, 519, 16, INK, 'center');
 }
 
 export function renderGame(ctx, state) {
@@ -850,6 +857,7 @@ export function renderGame(ctx, state) {
   drawCompostHeap(ctx, state.garden.compostScraps);
   drawMarketStall(ctx);
   drawGardener(ctx, state);
+  drawV2Systems(ctx, state);
   drawParticles(ctx, state);
   drawTopHud(ctx, state);
   drawSeasonCalendar(ctx, state);

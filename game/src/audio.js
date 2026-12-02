@@ -89,3 +89,17 @@ export function playBirdsong(seasonId) {
 export function playRainSound() {
   playNoiseBurst(0.8, 0.1, 1600);
 }
+export function playBeeSound() {
+  playTone(180, 0.4, 'sawtooth', 0.04, 220);
+  setTimeout(() => playTone(220, 0.35, 'sawtooth', 0.035, 180), 160);
+}
+export function playStarHarvestSound() {
+  playTone(880, 0.2, 'triangle', 0.16);
+  setTimeout(() => playTone(1174, 0.2, 'triangle', 0.16), 90);
+  setTimeout(() => playTone(1568, 0.35, 'triangle', 0.16), 180);
+}
+export function playFestivalSound() {
+  [523, 659, 784, 1046].forEach((freq, i) => {
+    setTimeout(() => playTone(freq, 0.3, 'triangle', 0.15), i * 130);
+  });
+}

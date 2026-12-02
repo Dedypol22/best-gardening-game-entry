@@ -1,10 +1,15 @@
 // Game state machine: day and energy cycle, weather and aphid events, scoring, year end.
 import { CAN_CAPACITY, CROPS, ENERGY_COST, ENERGY_PER_DAY, TOOLS, YEAR_DAYS, seasonForDay } from './config.js';
 import { createGarden, plantCrop, waterPlot, harvestPlot, clearDeadPlot, applyCompost } from './garden.js';
-import { advancePlotOvernight, drySoilOvernight, harvestYield, isReadyToHarvest } from './crops.js';
+import { advancePlotOvernight, drySoilOvernight, growthStage, harvestYield, isReadyToHarvest } from './crops.js';
 import { createMarket, ensureOrders, buySeed, sellBasket, ageOrders, basketTotal } from './market.js';
+import { companionBonusFor } from './companions.js';
+import { advanceWeather, collectRainOvernight, forecastForDay, refillCan } from './weather.js';
+import { applyPollinatorsOvernight, pollinationDoubleChance } from './pollinators.js';
+import { addToBasketWithStars, harvestQuality, starsText } from './quality.js';
+import { createFestivalRecord, festivalScore, recordHarvestForFestival } from './festival.js';
 import { createRandom, pickRandom } from './random.js';
-import { playSplashSound, playThudSound, playChimeSound, playCoinSound, playBirdsong, playRainSound } from './audio.js';
+import { playSplashSound, playThudSound, playChimeSound, playCoinSound, playBirdsong, playRainSound, playBeeSound, playStarHarvestSound, playFestivalSound } from './audio.js';
 
 export function weatherForDay(day, random) {
   const seasonId = seasonForDay(day).id;
@@ -33,7 +38,12 @@ export function createGameState(seed) {
     pourTimer: 0,
     garden: createGarden(),
     market: createMarket(),
-    inventory: { seeds: {}, basket: {} },
+    inventory: { seeds: {}, basket: {}, basketStars: {} },
+    rainBarrel: 0,
+    forecast: [],
+    festival: createFestivalRecord(),
+    flyingItems: [],
+    ladybugPlot: -1,
     gardener: { x: 460, y: 360, tx: 460, ty: 360, moving: false, pendingPlot: -1 },
     weather: 'sunny',
     tomorrowWeather: 'sunny',
@@ -50,17 +60,19 @@ export function createGameState(seed) {
   for (const crop of CROPS) {
     state.inventory.seeds[crop.id] = crop.id === 'radish' ? 4 : crop.id === 'carrot' ? 2 : 1;
     state.inventory.basket[crop.id] = 0;
+    state.inventory.basketStars[crop.id] = [];
   }
   for (let d = 1; d <= YEAR_DAYS + 1; d += 1) state.weatherByDay[d] = weatherForDay(d, random);
   state.weather = state.weatherByDay[1];
   state.tomorrowWeather = state.weatherByDay[2];
+  state.forecast = forecastForDay(1, state.weatherByDay);
   ensureOrders(state.market, random, 1);
   return state;
 }
 
 export function startGame(state) {
   state.mode = 'playing';
-  state.message = 'Plant seeds, water them, and end the day to grow!';
+  state.message = 'Plant companions, watch the forecast, and aim for the Harvest Festival!';
   playBirdsong(seasonForDay(state.day).id);
 }
 
@@ -129,7 +141,9 @@ export function useToolOnPlot(state, plotIndex) {
     playThudSound();
   } else if (state.tool === 'can') {
     if (state.canWater <= 0) {
-      state.message = 'Can is empty — refill at the well (E).';
+      state.message = state.rainBarrel > 0
+        ? 'Can is empty — press E to refill from the rain barrel!'
+        : 'Can is empty — refill at the well (E).';
       return;
     }
     if (!spendEnergy(state, ENERGY_COST.water)) return;
@@ -146,15 +160,24 @@ export function useToolOnPlot(state, plotIndex) {
       return;
     }
     if (!spendEnergy(state, ENERGY_COST.harvest)) return;
+    const stars = harvestQuality(plot, state);
+    let amount = harvestYield(plot, state.random);
+    if (state.random() < pollinationDoubleChance(plot)) amount += 1;
     const cropId = harvestPlot(plot);
-    const amount = harvestYield(plot, state.random);
-    state.inventory.basket[cropId] = (state.inventory.basket[cropId] ?? 0) + amount;
+    for (let i = 0; i < amount; i += 1) addToBasketWithStars(state.inventory, cropId, stars);
+    recordHarvestForFestival(state, cropId, stars, amount);
     state.garden.compostScraps += 1;
-    const cropName = CROPS.find((c) => c.id === cropId)?.name ?? cropId;
-    addPopup(state, rectCenter.x, rectCenter.y - 20, '+' + amount + ' ' + cropName);
+    const crop = CROPS.find((c) => c.id === cropId);
+    const cropName = crop?.name ?? cropId;
+    state.flyingItems.push({
+      x: rectCenter.x, y: rectCenter.y, tx: 583 + CROPS.indexOf(crop) * 62, ty: 625,
+      color: crop?.color ?? '#ffd94d', stars, age: 0,
+    });
+    addPopup(state, rectCenter.x, rectCenter.y - 20, '+' + amount + ' ' + cropName + ' ' + starsText(stars));
     addParticles(state, rectCenter.x, rectCenter.y, '#ffd94d', 10);
-    state.message = 'Harvested ' + cropName + '! Sell at the stall (S).';
-    playChimeSound();
+    state.message = 'Harvested ' + cropName + ' ' + starsText(stars) + '! Star quality pays more at the stall (S).';
+    if (stars >= 3) playStarHarvestSound();
+    else playChimeSound();
   } else if (state.tool === 'compost') {
     if (state.garden.compostScraps < 3) {
       state.message = 'Compost needs 3 harvest scraps (have ' + state.garden.compostScraps + ').';
@@ -184,8 +207,10 @@ export function interactWithWorld(state) {
     return;
   }
   if (nearWell || state.canWater < CAN_CAPACITY) {
-    state.canWater = CAN_CAPACITY;
-    state.message = 'Watering can refilled at the well! (6 pours)';
+    const source = refillCan(state);
+    state.message = source === 'barrel' || source === 'barrel+well'
+      ? 'Refilled from the rain barrel — free water! Barrel: ' + state.rainBarrel + '/6'
+      : 'Watering can refilled at the well! (6 pours)';
     playSplashSound();
     return;
   }
@@ -233,14 +258,28 @@ export function endDay(state) {
   let wilted = 0;
   let died = 0;
   for (const plot of state.garden.plots) {
-    const result = advancePlotOvernight(plot, seasonId, state.weather);
+    const stageBefore = growthStage(plot);
+    const bonus = companionBonusFor(plot, state.garden.plots);
+    const result = advancePlotOvernight(plot, seasonId, state.weather, bonus);
     if (result === 'grew') grew += 1;
     if (result === 'wilted') wilted += 1;
     if (result === 'died') died += 1;
-    drySoilOvernight(plot, state.weather);
+    drySoilOvernight(plot, state.weather, bonus.shade);
+    if (growthStage(plot) > stageBefore) {
+      plot.popTimer = 0.6;
+      const cx = 120 + (plot.index % 6) * 114 + 52;
+      const cy = 218 + Math.floor(plot.index / 6) * 96 + 43;
+      addParticles(state, cx, cy, '#7ed957', 8);
+    }
+    if (isReadyToHarvest(plot) && plot.readySinceDay === 0) plot.readySinceDay = state.day + 1;
   }
+  const pollinatorResult = applyPollinatorsOvernight(state);
+  collectRainOvernight(state);
   ageOrders(state.market, state.random, state.day);
-  const note = state.weather === 'frost' ? 'Frost night! Dry tender crops died.' : state.weather === 'heat' ? 'Heat wave dried the soil twice as fast.' : '';
+  let note = state.weather === 'frost' ? 'Frost night! Dry tender crops died.' : state.weather === 'heat' ? 'Heat wave dried the soil twice as fast.' : '';
+  if (pollinatorResult.ladybugCleared >= 0) note = '🐞 The ladybug ate the aphids overnight — free pest control!';
+  else if (pollinatorResult.visited.length > 0) note = '🐝 Bees pollinated ' + pollinatorResult.visited.length + ' flowering crop(s) — star quality up!';
+  if (pollinatorResult.visited.length > 0) playBeeSound();
   state.daySummary = {
     day: state.day,
     grew,
@@ -249,6 +288,7 @@ export function endDay(state) {
     earned: state.market.earnedToday,
     coins: state.market.coins,
     tomorrow: state.tomorrowWeather,
+    festival: festivalScore(state),
     note,
   };
   state.mode = 'summary';
@@ -262,17 +302,19 @@ export function beginNextDay(state) {
   state.day += 1;
   state.energy = ENERGY_PER_DAY;
   state.market.earnedToday = 0;
-  state.weather = state.weatherByDay[state.day];
-  state.tomorrowWeather = state.weatherByDay[state.day + 1] ?? 'sunny';
+  advanceWeather(state);
   state.daySummary = null;
   state.mode = 'playing';
-  // Random aphid event on a planted plot.
-  const planted = state.garden.plots.filter((p) => p.cropId && !p.dead);
+  // Random aphid event; radish companions guard their tomato neighbours.
+  const planted = state.garden.plots.filter(
+    (p) => p.cropId && !p.dead && !companionBonusFor(p, state.garden.plots).guarded,
+  );
   if (planted.length > 0 && state.random() < 0.35) {
     const target = pickRandom(state.random, planted);
     target.aphids = true;
-    state.banner = '🐛 Aphids on a plot! Select it and press E (or click) to clear.';
-    state.bannerTimer = 5;
+    state.ladybugPlot = target.index;
+    state.banner = '🐛 Aphids! Clear them yourself, or let the 🐞 ladybug hunt tonight.';
+    state.bannerTimer = 6;
   } else if (state.weather === 'rain') {
     state.banner = '☔ Rain today — every plot is watered!';
     state.bannerTimer = 5;
@@ -289,9 +331,11 @@ export function beginNextDay(state) {
 }
 
 export function finishYear(state) {
-  state.score = state.market.coins + state.market.ordersDone * 25;
+  // The Harvest Festival scores the whole year, not just the coin purse.
+  state.score = festivalScore(state);
   state.mode = 'ended';
   state.daySummary = null;
+  playFestivalSound();
 }
 
 export function updateGame(state, dt) {
@@ -313,6 +357,12 @@ export function updateGame(state, dt) {
   state.particles = state.particles.filter((p) => p.age < p.life);
   for (const pop of state.popups) pop.age += dt;
   state.popups = state.popups.filter((p) => p.age < p.life);
+  for (const item of state.flyingItems) item.age += dt;
+  state.flyingItems = state.flyingItems.filter((item) => item.age < 0.75);
+  for (const plot of state.garden.plots) {
+    if (plot.wetTimer > 0) plot.wetTimer -= dt;
+    if (plot.popTimer > 0) plot.popTimer -= dt;
+  }
   if (state.mode !== 'playing') return;
   // Gardener movement toward target.
   const g = state.gardener;
